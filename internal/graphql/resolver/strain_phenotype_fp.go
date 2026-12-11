@@ -10,15 +10,12 @@ import (
 	IO "github.com/IBM/fp-go/v2/io"
 	IOE "github.com/IBM/fp-go/v2/ioeither"
 	L "github.com/IBM/fp-go/v2/optics/lens"
-	O "github.com/IBM/fp-go/v2/option"
 	P "github.com/IBM/fp-go/v2/predicate"
 	S "github.com/IBM/fp-go/v2/string"
 	T "github.com/IBM/fp-go/v2/tuple"
 	ioeutils "github.com/dictyBase/fp-go-loom/ioeitherutils"
-	MO "github.com/dictyBase/fp-go-loom/matchopt"
 	anno "github.com/dictyBase/go-genproto/dictybaseapis/annotation"
 	pb "github.com/dictyBase/go-genproto/dictybaseapis/stock"
-	"github.com/dictyBase/go-genproto/dictybaseapis/user"
 	"github.com/dictyBase/graphql-server/internal/graphql/errorutils"
 	"github.com/dictyBase/graphql-server/internal/graphql/models"
 	"github.com/dictyBase/graphql-server/internal/graphql/resolver/stock"
@@ -41,7 +38,6 @@ type addStrainPhenotypeState struct {
 	strainID        string
 	input           models.AddStrainPhenotypeInput
 	strain          *pb.Strain
-	createdBy       string
 	phenotypeTermID string
 	envTermID       string
 	assayTermID     string
@@ -138,16 +134,6 @@ var (
 			return s
 		},
 	)
-	addPhenoCreatedByLens = L.MakeLens(
-		func(s addStrainPhenotypeState) string { return s.createdBy },
-		func(
-			s addStrainPhenotypeState,
-			v string,
-		) addStrainPhenotypeState {
-			s.createdBy = v
-			return s
-		},
-	)
 	addPhenoTermIDLens = L.MakeLens(
 		func(s addStrainPhenotypeState) string { return s.phenotypeTermID },
 		func(
@@ -201,6 +187,16 @@ var (
 		},
 	)
 
+	inputCreatedByLens = L.MakeLens(
+		func(in models.AddStrainPhenotypeInput) string { return in.CreatedBy },
+		func(
+			in models.AddStrainPhenotypeInput,
+			v string,
+		) models.AddStrainPhenotypeInput {
+			in.CreatedBy = v
+			return in
+		},
+	)
 	inputPhenotypeLens = L.MakeLens(
 		func(in models.AddStrainPhenotypeInput) string { return in.Phenotype },
 		func(
@@ -256,6 +252,10 @@ var (
 		},
 	)
 
+	stateCreatedByInputLens = F.Pipe1(
+		addPhenoInputLens,
+		L.Compose[addStrainPhenotypeState](inputCreatedByLens),
+	)
 	statePhenotypeInputLens = F.Pipe1(
 		addPhenoInputLens,
 		L.Compose[addStrainPhenotypeState](inputPhenotypeLens),
@@ -469,37 +469,6 @@ var (
 		strings.TrimSpace,
 	)
 
-	strainAttrsFromState = F.Flow3(
-		addPhenoStrainLens.Get,
-		(*pb.Strain).GetData,
-		(*pb.Strain_Data).GetAttributes,
-	)
-	strainUpdatedByOption = F.Flow4(
-		strainAttrsFromState,
-		(*pb.StrainAttributes).GetUpdatedBy,
-		strings.TrimSpace,
-		O.FromPredicate(S.IsNonEmpty),
-	)
-	strainCreatedByOption = F.Flow4(
-		strainAttrsFromState,
-		(*pb.StrainAttributes).GetCreatedBy,
-		strings.TrimSpace,
-		O.FromPredicate(S.IsNonEmpty),
-	)
-	fakeUserDefaultEmail = F.Pipe3(
-		resolverutils.FakeUser(),
-		(*user.User).GetData,
-		(*user.UserData).GetAttributes,
-		(*user.UserAttributes).GetEmail,
-	)
-	resolvePhenoCreatorEmail = MO.Match(
-		fakeUserDefaultEmail,
-		[]O.Kleisli[addStrainPhenotypeState, string]{
-			strainUpdatedByOption,
-			strainCreatedByOption,
-		},
-	)
-
 	extractTagID = F.Flow2(
 		tagLookupTagLens.Get,
 		(*anno.AnnotationTag).GetId,
@@ -621,7 +590,7 @@ func buildNewPhenotypeAttributes(
 	env := addPhenoEnvTermIDLens.Get(s)
 	assay := addPhenoAssayTermIDLens.Get(s)
 	note := F.Pipe2(s, stateNotesInputLens.Get, derefTrimmedString)
-	createdBy := addPhenoCreatedByLens.Get(s)
+	createdBy := F.Pipe2(s, stateCreatedByInputLens.Get, strings.TrimSpace)
 	return F.Pipe7(
 		&anno.NewPhenotypeAttributes{},
 		newPhenoAttrEntryIDLens.Set(entryID),
@@ -710,11 +679,10 @@ func onAddStrainPhenotypeSuccess(
 func runAddStrainPhenotype(
 	s addStrainPhenotypeState,
 ) T.Tuple2[error, *models.Strain] {
-	return F.Pipe13(
+	return F.Pipe12(
 		s,
 		IOE.Of[error, addStrainPhenotypeState],
 		IOE.Bind(addPhenoStrainLens.Set, fetchStrainForPhenotype),
-		IOE.Let[error](addPhenoCreatedByLens.Set, resolvePhenoCreatorEmail),
 		IOE.Bind(addPhenoTermIDLens.Set, resolveRequiredPhenotypeTagID),
 		IOE.Bind(addPhenoEnvTermIDLens.Set, resolveOptionalEnvTagID),
 		IOE.Bind(addPhenoAssayTermIDLens.Set, resolveOptionalAssayTagID),

@@ -118,7 +118,7 @@ func TestAddStrainPhenotypeFullInput(t *testing.T) {
 					attrs.GetEnvironment() == "DDENVIR_0000016" &&
 					attrs.GetAssay() == "DDASSAY_0000047" &&
 					attrs.GetNote() == "only during starvation" &&
-					attrs.GetCreatedBy() == mocks.MockStrainAttributes.UpdatedBy
+					attrs.GetCreatedBy() == "curator@dictybase.org"
 			}),
 		).
 		Return(&anno.TaggedAnnotationGroup{
@@ -141,6 +141,7 @@ func TestAddStrainPhenotypeFullInput(t *testing.T) {
 		context.Background(),
 		"DBS123456",
 		models.AddStrainPhenotypeInput{
+			CreatedBy:   " curator@dictybase.org ",
 			Phenotype:   "delayed culmination",
 			Environment: &env,
 			Assay:       &assay,
@@ -187,7 +188,8 @@ func TestAddStrainPhenotypeMinimalInput(t *testing.T) {
 					attrs.GetPubmedId() == "17659086" &&
 					attrs.GetEnvironment() == "" &&
 					attrs.GetAssay() == "" &&
-					attrs.GetNote() == ""
+					attrs.GetNote() == "" &&
+					attrs.GetCreatedBy() == "curator@dictybase.org"
 			}),
 		).
 		Return(&anno.TaggedAnnotationGroup{GroupId: "grp-min"}, nil)
@@ -204,6 +206,7 @@ func TestAddStrainPhenotypeMinimalInput(t *testing.T) {
 		context.Background(),
 		"DBS123456",
 		models.AddStrainPhenotypeInput{
+			CreatedBy:   "curator@dictybase.org",
 			Phenotype:   "DDPHENO_0001192",
 			Environment: &emptyStr,
 			Assay:       nil,
@@ -250,6 +253,7 @@ func TestAddStrainPhenotypeRejectsObsoleteTerm(t *testing.T) {
 		context.Background(),
 		"DBS123456",
 		models.AddStrainPhenotypeInput{
+			CreatedBy:   "curator@dictybase.org",
 			Phenotype:   "obsolete term",
 			Publication: "17659086",
 		},
@@ -282,6 +286,7 @@ func TestAddStrainPhenotypeGetStrainError(t *testing.T) {
 		context.Background(),
 		"DBS9999999",
 		models.AddStrainPhenotypeInput{
+			CreatedBy:   "curator@dictybase.org",
 			Phenotype:   "delayed culmination",
 			Publication: "17659086",
 		},
@@ -329,6 +334,7 @@ func TestAddStrainPhenotypeCreatePhenotypeError(t *testing.T) {
 		context.Background(),
 		"DBS123456",
 		models.AddStrainPhenotypeInput{
+			CreatedBy:   "curator@dictybase.org",
 			Phenotype:   "delayed culmination",
 			Publication: "17659086",
 		},
