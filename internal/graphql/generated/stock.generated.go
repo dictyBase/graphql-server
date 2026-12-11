@@ -2048,13 +2048,20 @@ func (ec *executionContext) unmarshalInputAddStrainPhenotypeInput(ctx context.Co
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"phenotype", "environment", "assay", "publication", "notes"}
+	fieldsInOrder := [...]string{"created_by", "phenotype", "environment", "assay", "publication", "notes"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
+		case "created_by":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("created_by"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CreatedBy = data
 		case "phenotype":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("phenotype"))
 			data, err := ec.unmarshalNString2string(ctx, v)

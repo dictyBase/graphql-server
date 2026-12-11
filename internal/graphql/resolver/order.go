@@ -20,14 +20,14 @@ func (mrs *MutationResolver) CreateOrder(
 	input *models.CreateOrderInput,
 ) (*pb.Order, error) {
 	attr := &pb.NewOrderAttributes{
-		Comments:         deref(input.Comments),
+		Comments:         resolverutils.StringOrEmpty(input.Comments),
 		Consumer:         input.Consumer,
 		Courier:          input.Courier,
 		CourierAccount:   input.CourierAccount,
 		Items:            input.Items,
 		Payer:            input.Payer,
 		Payment:          input.Payment,
-		PurchaseOrderNum: deref(input.PurchaseOrderNum),
+		PurchaseOrderNum: resolverutils.StringOrEmpty(input.PurchaseOrderNum),
 		Purchaser:        input.Purchaser,
 		Status:           statusConverter(input.Status),
 		ConsumerInfo:     userInfoFromInput(input.ConsumerInfo),
@@ -48,12 +48,6 @@ func (mrs *MutationResolver) CreateOrder(
 	return o, nil
 }
 
-// deref returns the pointed-to string, or empty when the pointer is nil.
-var deref = F.Flow2(
-	O.FromNillable2[string],
-	O.GetOrElse(F.Constant("")),
-)
-
 // userInfoFromInput converts the optional GraphQL user profile input
 // into its protocol buffer representation, returning nil for an absent
 // profile.
@@ -62,16 +56,16 @@ func userInfoFromInput(in *models.UserInfoInput) *pb.UserInfo {
 		O.FromNillable2(in),
 		O.Map(func(in models.UserInfoInput) *pb.UserInfo {
 			return &pb.UserInfo{
-				FirstName:     deref(in.FirstName),
-				LastName:      deref(in.LastName),
-				Organization:  deref(in.Organization),
-				FirstAddress:  deref(in.FirstAddress),
-				SecondAddress: deref(in.SecondAddress),
-				City:          deref(in.City),
-				State:         deref(in.State),
-				Zipcode:       deref(in.Zipcode),
-				Country:       deref(in.Country),
-				Phone:         deref(in.Phone),
+				FirstName:     resolverutils.StringOrEmpty(in.FirstName),
+				LastName:      resolverutils.StringOrEmpty(in.LastName),
+				Organization:  resolverutils.StringOrEmpty(in.Organization),
+				FirstAddress:  resolverutils.StringOrEmpty(in.FirstAddress),
+				SecondAddress: resolverutils.StringOrEmpty(in.SecondAddress),
+				City:          resolverutils.StringOrEmpty(in.City),
+				State:         resolverutils.StringOrEmpty(in.State),
+				Zipcode:       resolverutils.StringOrEmpty(in.Zipcode),
+				Country:       resolverutils.StringOrEmpty(in.Country),
+				Phone:         resolverutils.StringOrEmpty(in.Phone),
 			}
 		}),
 		O.GetOrElse(F.Constant[*pb.UserInfo](nil)),

@@ -3518,6 +3518,7 @@ input PlasmidListFilter {
 }
 
 input AddStrainPhenotypeInput {
+  created_by: String!
   phenotype: String!
   environment: String
   assay: String
