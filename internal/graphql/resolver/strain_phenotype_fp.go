@@ -464,10 +464,9 @@ var (
 		),
 	)
 
-	derefTrimmedString = F.Flow3(
-		O.FromNillable2[string],
-		O.Map(strings.TrimSpace),
-		O.GetOrElse(F.Constant("")),
+	derefTrimmedString = F.Flow2(
+		resolverutils.Deref,
+		strings.TrimSpace,
 	)
 
 	strainAttrsFromState = F.Flow3(
