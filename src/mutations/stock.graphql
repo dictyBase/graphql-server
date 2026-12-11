@@ -1,0 +1,66 @@
+mutation CreateStrain($input: CreateStrainInput!) {
+  createStrain(input: $input) {
+    id
+    created_by {
+      id
+    }
+  }
+}
+
+mutation UpdateStrain($id: ID!, $input: UpdateStrainInput!) {
+  updateStrain(id: $id, input: $input) {
+    id
+    updated_by {
+      id
+    }
+  }
+}
+
+mutation AddStrainPhenotype($strainId: ID!, $input: AddStrainPhenotypeInput!) {
+  addStrainPhenotype(strainId: $strainId, input: $input) {
+    id
+    label
+    phenotypes {
+      phenotype
+      note
+      assay
+      environment
+      publication {
+        id
+        pub_date
+        title
+        journal
+        volume
+        pages
+        authors {
+          last_name
+        }
+      }
+    }
+  }
+}
+
+mutation UpdateStrainPhenotype($strainId: ID!, $target: UpdateStrainPhenotypeTargetInput!, $payload: UpdateStrainPhenotypePayloadInput!) {
+  updateStrainPhenotype(strainId: $strainId, target: $target, payload: $payload) {
+    id
+    label
+    phenotypes {
+      phenotype
+      environment
+      assay
+      note
+      publication {
+        id
+        pub_date
+        title
+        journal
+        volume
+        pages
+        authors {
+          last_name
+        }
+      }
+    }
+  }
+}
+
