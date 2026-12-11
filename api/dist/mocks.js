@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.mockUserByEmailQuery = exports.mockListPhenotypeAssaysQuery = exports.mockListPhenotypeEnvironmentsQuery = exports.mockListPhenotypesQuery = exports.mockListRecentStrainsQuery = exports.mockListRecentPlasmidsQuery = exports.mockStrainQuery = exports.mockPlasmidQuery = exports.mockPlasmidListFilterQuery = exports.mockListPlasmidsInventoryQuery = exports.mockListStrainsInventoryQuery = exports.mockListBacterialStrainsQuery = exports.mockListStrainsWithPhenotypeQuery = exports.mockStrainListQuery = exports.mockListStockSuggestionsQuery = exports.mockSearchPhenotypesQuery = exports.mockRecentStockSearchesQuery = exports.mockSearchStocksQuery = exports.mockListPublicationsWithGeneQuery = exports.mockListRecentPublicationsQuery = exports.mockPublicationQuery = exports.mockListStrainsWithGeneQuery = exports.mockGeneOntologyAnnotationQuery = exports.mockListPublicationsWithGeneSummaryQuery = exports.mockGeneOntologyAnnotationSummaryQuery = exports.mockGeneGeneralInformationSummaryQuery = exports.mockListOrganismsQuery = exports.mockContentQuery = exports.mockContentBySlugQuery = exports.mockListContentByNamespaceQuery = exports.mockUpdateUserMutation = exports.mockCreateUserMutation = exports.mockUploadFileMutation = exports.mockUpdateStrainPhenotypeMutation = exports.mockAddStrainPhenotypeMutation = exports.mockCreateOrderMutation = exports.mockUpdateGeneGeneralInfoMutation = exports.mockCreateGeneGeneralInfoMutation = exports.mockDeleteContentMutation = exports.mockUpdateContentMutation = exports.mockCreateContentMutation = exports.mockLogoutMutation = exports.mockLoginMutation = exports.StrainType = exports.StockSearchFieldEnum = exports.StockEntityType = exports.StatusEnum = exports.PlasmidType = void 0;
+exports.mockUserByEmailQuery = exports.mockListPhenotypeAssaysQuery = exports.mockListPhenotypeEnvironmentsQuery = exports.mockListPhenotypesQuery = exports.mockListRecentStrainsQuery = exports.mockListRecentPlasmidsQuery = exports.mockStrainQuery = exports.mockPlasmidQuery = exports.mockPlasmidListFilterQuery = exports.mockListPlasmidsInventoryQuery = exports.mockListStrainsInventoryQuery = exports.mockListBacterialStrainsQuery = exports.mockListStrainsWithPhenotypeQuery = exports.mockStrainListQuery = exports.mockListStockSuggestionsQuery = exports.mockSearchPhenotypesQuery = exports.mockRecentStockSearchesQuery = exports.mockSearchStocksQuery = exports.mockListPublicationsWithGeneQuery = exports.mockListRecentPublicationsQuery = exports.mockPublicationQuery = exports.mockListStrainsWithGeneQuery = exports.mockGeneOntologyAnnotationQuery = exports.mockListPublicationsWithGeneSummaryQuery = exports.mockGeneOntologyAnnotationSummaryQuery = exports.mockGeneGeneralInformationSummaryQuery = exports.mockListOrganismsQuery = exports.mockContentQuery = exports.mockContentBySlugQuery = exports.mockListContentByNamespaceQuery = exports.mockUpdateUserMutation = exports.mockCreateUserMutation = exports.mockUploadFileMutation = exports.mockUpdateStrainPhenotypeMutation = exports.mockAddStrainPhenotypeMutation = exports.mockUpdateStrainMutation = exports.mockCreateStrainMutation = exports.mockCreateOrderMutation = exports.mockUpdateGeneGeneralInfoMutation = exports.mockCreateGeneGeneralInfoMutation = exports.mockDeleteContentMutation = exports.mockUpdateContentMutation = exports.mockCreateContentMutation = exports.mockLogoutMutation = exports.mockLoginMutation = exports.StrainType = exports.StockSearchFieldEnum = exports.StockEntityType = exports.StatusEnum = exports.PlasmidType = void 0;
 const msw_1 = require("msw");
 var PlasmidType;
 (function (PlasmidType) {
@@ -190,6 +190,40 @@ exports.mockUpdateGeneGeneralInfoMutation = mockUpdateGeneGeneralInfoMutation;
  */
 const mockCreateOrderMutation = (resolver, options) => msw_1.graphql.mutation('CreateOrder', resolver, options);
 exports.mockCreateOrderMutation = mockCreateOrderMutation;
+/**
+ * @param resolver A function that accepts [resolver arguments](https://mswjs.io/docs/api/graphql#resolver-argument) and must always return the instruction on what to do with the intercepted request. ([see more](https://mswjs.io/docs/concepts/response-resolver#resolver-instructions))
+ * @param options Options object to customize the behavior of the mock. ([see more](https://mswjs.io/docs/api/graphql#handler-options))
+ * @see https://mswjs.io/docs/basics/response-resolver
+ * @example
+ * mockCreateStrainMutation(
+ *   ({ query, variables }) => {
+ *     const { input } = variables;
+ *     return HttpResponse.json({
+ *       data: { createStrain }
+ *     })
+ *   },
+ *   requestOptions
+ * )
+ */
+const mockCreateStrainMutation = (resolver, options) => msw_1.graphql.mutation('CreateStrain', resolver, options);
+exports.mockCreateStrainMutation = mockCreateStrainMutation;
+/**
+ * @param resolver A function that accepts [resolver arguments](https://mswjs.io/docs/api/graphql#resolver-argument) and must always return the instruction on what to do with the intercepted request. ([see more](https://mswjs.io/docs/concepts/response-resolver#resolver-instructions))
+ * @param options Options object to customize the behavior of the mock. ([see more](https://mswjs.io/docs/api/graphql#handler-options))
+ * @see https://mswjs.io/docs/basics/response-resolver
+ * @example
+ * mockUpdateStrainMutation(
+ *   ({ query, variables }) => {
+ *     const { id, input } = variables;
+ *     return HttpResponse.json({
+ *       data: { updateStrain }
+ *     })
+ *   },
+ *   requestOptions
+ * )
+ */
+const mockUpdateStrainMutation = (resolver, options) => msw_1.graphql.mutation('UpdateStrain', resolver, options);
+exports.mockUpdateStrainMutation = mockUpdateStrainMutation;
 /**
  * @param resolver A function that accepts [resolver arguments](https://mswjs.io/docs/api/graphql#resolver-argument) and must always return the instruction on what to do with the intercepted request. ([see more](https://mswjs.io/docs/concepts/response-resolver#resolver-instructions))
  * @param options Options object to customize the behavior of the mock. ([see more](https://mswjs.io/docs/api/graphql#handler-options))
