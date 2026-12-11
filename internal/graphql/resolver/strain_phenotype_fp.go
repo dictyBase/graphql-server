@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	E "github.com/IBM/fp-go/v2/either"
-	fperrors "github.com/IBM/fp-go/v2/errors"
 	F "github.com/IBM/fp-go/v2/function"
 	IO "github.com/IBM/fp-go/v2/io"
 	IOE "github.com/IBM/fp-go/v2/ioeither"
@@ -45,7 +44,7 @@ type addStrainPhenotypeState struct {
 	group           *anno.TaggedAnnotationGroup
 }
 
-// tagLookupQuery holds the ontology and raw tag string of one ontology term
+// tagLookupQuery holds the ontology and trimmed tag string of one ontology term
 // resolution step.
 type tagLookupQuery struct {
 	ctx        context.Context
@@ -451,9 +450,8 @@ var (
 		obsoleteAnnotationTagError,
 	)
 
-	isBlankLookupName = F.Pipe2(
+	isBlankLookupName = F.Pipe1(
 		S.IsEmpty,
-		P.ContraMap(strings.TrimSpace),
 		P.ContraMap(tagLookupNameLens.Get),
 	)
 	resolveOptionalTagQuery = F.Pipe1(
@@ -464,21 +462,14 @@ var (
 		),
 	)
 
-	derefTrimmedString = F.Flow2(
-		resolverutils.Deref,
+	trimmedStringOrEmpty = F.Flow2(
+		resolverutils.StringOrEmpty,
 		strings.TrimSpace,
 	)
 
 	extractTagID = F.Flow2(
 		tagLookupTagLens.Get,
 		(*anno.AnnotationTag).GetId,
-	)
-
-	wrapGetStrainForPhenoErr = fperrors.OnError(
-		"error in fetching strain for phenotype creation",
-	)
-	wrapCreatePhenoErr = fperrors.OnError(
-		"error in creating strain phenotype",
 	)
 )
 
@@ -492,7 +483,7 @@ func obsoleteAnnotationTagError(q tagLookupQuery) error {
 }
 
 func buildTagRequest(q tagLookupQuery) *anno.TagRequest {
-	name := F.Pipe2(q, tagLookupNameLens.Get, strings.TrimSpace)
+	name := tagLookupNameLens.Get(q)
 	onto := tagLookupOntologyLens.Get(q)
 	return F.Pipe2(
 		&anno.TagRequest{},
@@ -526,12 +517,13 @@ func buildTagLookupQuery(
 	s addStrainPhenotypeState,
 	ontology, name string,
 ) tagLookupQuery {
+	trimmedName := strings.TrimSpace(name)
 	return F.Pipe4(
 		tagLookupQuery{},
 		tagLookupCtxLens.Set(addPhenoCtxLens.Get(s)),
 		tagLookupClientLens.Set(addPhenoAnnoClientLens.Get(s)),
 		tagLookupOntologyLens.Set(ontology),
-		tagLookupNameLens.Set(name),
+		tagLookupNameLens.Set(trimmedName),
 	)
 }
 
@@ -546,7 +538,7 @@ func resolveRequiredPhenotypeTagID(
 func resolveOptionalEnvTagID(
 	s addStrainPhenotypeState,
 ) IOE.IOEither[error, string] {
-	name := F.Pipe2(s, stateEnvInputLens.Get, derefTrimmedString)
+	name := F.Pipe2(s, stateEnvInputLens.Get, resolverutils.StringOrEmpty)
 	query := buildTagLookupQuery(s, registry.EnvOntology, name)
 	return resolveOptionalTagQuery(query)
 }
@@ -554,7 +546,7 @@ func resolveOptionalEnvTagID(
 func resolveOptionalAssayTagID(
 	s addStrainPhenotypeState,
 ) IOE.IOEither[error, string] {
-	name := F.Pipe2(s, stateAssayInputLens.Get, derefTrimmedString)
+	name := F.Pipe2(s, stateAssayInputLens.Get, resolverutils.StringOrEmpty)
 	query := buildTagLookupQuery(s, registry.AssayOntology, name)
 	return resolveOptionalTagQuery(query)
 }
@@ -573,12 +565,9 @@ func fetchStrainForPhenotype(
 	client := addPhenoStockClientLens.Get(s)
 	ctx := addPhenoCtxLens.Get(s)
 	req := buildStockIDRequest(s)
-	return F.Pipe1(
-		IOE.TryCatchError(func() (*pb.Strain, error) {
-			return client.GetStrain(ctx, req)
-		}),
-		IOE.MapLeft[*pb.Strain](wrapGetStrainForPhenoErr),
-	)
+	return IOE.TryCatchError(func() (*pb.Strain, error) {
+		return client.GetStrain(ctx, req)
+	})
 }
 
 func buildNewPhenotypeAttributes(
@@ -589,7 +578,7 @@ func buildNewPhenotypeAttributes(
 	pubmedID := F.Pipe2(s, statePubInputLens.Get, strings.TrimSpace)
 	env := addPhenoEnvTermIDLens.Get(s)
 	assay := addPhenoAssayTermIDLens.Get(s)
-	note := F.Pipe2(s, stateNotesInputLens.Get, derefTrimmedString)
+	note := F.Pipe2(s, stateNotesInputLens.Get, trimmedStringOrEmpty)
 	createdBy := F.Pipe2(s, stateCreatedByInputLens.Get, strings.TrimSpace)
 	return F.Pipe7(
 		&anno.NewPhenotypeAttributes{},
@@ -624,12 +613,9 @@ func callCreatePhenotype(
 	client := addPhenoAnnoClientLens.Get(s)
 	ctx := addPhenoCtxLens.Get(s)
 	req := addPhenoRequestLens.Get(s)
-	return F.Pipe1(
-		IOE.TryCatchError(func() (*anno.TaggedAnnotationGroup, error) {
-			return client.CreatePhenotype(ctx, req)
-		}),
-		IOE.MapLeft[*anno.TaggedAnnotationGroup](wrapCreatePhenoErr),
-	)
+	return IOE.TryCatchError(func() (*anno.TaggedAnnotationGroup, error) {
+		return client.CreatePhenotype(ctx, req)
+	})
 }
 
 func convertCreatedPhenotypeStrain(s addStrainPhenotypeState) *models.Strain {

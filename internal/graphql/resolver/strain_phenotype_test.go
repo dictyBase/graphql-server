@@ -2,9 +2,9 @@ package resolver
 
 import (
 	"context"
-	"errors"
 	"testing"
 
+	"github.com/99designs/gqlgen/graphql"
 	"github.com/dictyBase/fp-go-loom/loomcheck"
 	"github.com/dictyBase/fp-go-loom/pipelinecheck"
 	anno "github.com/dictyBase/go-genproto/dictybaseapis/annotation"
@@ -134,15 +134,15 @@ func TestAddStrainPhenotypeFullInput(t *testing.T) {
 	}
 	mrs := &MutationResolver{Registry: reg, Logger: mocks.TestLogger()}
 
-	env := "in the presence of 8-Br-cAMP"
-	assay := "confocal microscopy"
+	env := "  in the presence of 8-Br-cAMP  "
+	assay := "  confocal microscopy  "
 	note := "  only during starvation  "
 	strain, err := mrs.AddStrainPhenotype(
 		context.Background(),
 		"DBS123456",
 		models.AddStrainPhenotypeInput{
 			CreatedBy:   " curator@dictybase.org ",
-			Phenotype:   "delayed culmination",
+			Phenotype:   "  delayed culmination  ",
 			Environment: &env,
 			Assay:       &assay,
 			Publication: " 17659086 ",
@@ -265,6 +265,279 @@ func TestAddStrainPhenotypeRejectsObsoleteTerm(t *testing.T) {
 	annoClient.AssertExpectations(t)
 }
 
+func TestAddStrainPhenotypeRejectsObsoleteOptionalTerms(t *testing.T) {
+	t.Parallel()
+
+	env := "obsolete env"
+	assay := "obsolete assay"
+
+	cases := []struct {
+		name      string
+		input     models.AddStrainPhenotypeInput
+		setupMock func(annoClient *clients.TaggedAnnotationServiceClient)
+		wantErr   string
+	}{
+		{
+			name: "obsolete environment tag",
+			input: models.AddStrainPhenotypeInput{
+				CreatedBy:   "curator@dictybase.org",
+				Phenotype:   "delayed culmination",
+				Environment: &env,
+				Publication: "17659086",
+			},
+			setupMock: func(annoClient *clients.TaggedAnnotationServiceClient) {
+				annoClient.EXPECT().
+					GetAnnotationTag(
+						mock.Anything,
+						&anno.TagRequest{
+							Name:     "delayed culmination",
+							Ontology: registry.PhenoOntology,
+						},
+					).
+					Return(&anno.AnnotationTag{
+						Id:         "DDPHENO_0001192",
+						Name:       "delayed culmination",
+						Ontology:   registry.PhenoOntology,
+						IsObsolete: false,
+					}, nil)
+				annoClient.EXPECT().
+					GetAnnotationTag(
+						mock.Anything,
+						&anno.TagRequest{
+							Name:     "obsolete env",
+							Ontology: registry.EnvOntology,
+						},
+					).
+					Return(&anno.AnnotationTag{
+						Id:         "DDENVIR_0000099",
+						Name:       "obsolete env",
+						Ontology:   registry.EnvOntology,
+						IsObsolete: true,
+					}, nil)
+			},
+			wantErr: "annotation tag obsolete env is obsolete in ontology",
+		},
+		{
+			name: "obsolete assay tag",
+			input: models.AddStrainPhenotypeInput{
+				CreatedBy:   "curator@dictybase.org",
+				Phenotype:   "delayed culmination",
+				Assay:       &assay,
+				Publication: "17659086",
+			},
+			setupMock: func(annoClient *clients.TaggedAnnotationServiceClient) {
+				annoClient.EXPECT().
+					GetAnnotationTag(
+						mock.Anything,
+						&anno.TagRequest{
+							Name:     "delayed culmination",
+							Ontology: registry.PhenoOntology,
+						},
+					).
+					Return(&anno.AnnotationTag{
+						Id:         "DDPHENO_0001192",
+						Name:       "delayed culmination",
+						Ontology:   registry.PhenoOntology,
+						IsObsolete: false,
+					}, nil)
+				annoClient.EXPECT().
+					GetAnnotationTag(
+						mock.Anything,
+						&anno.TagRequest{
+							Name:     "obsolete assay",
+							Ontology: registry.AssayOntology,
+						},
+					).
+					Return(&anno.AnnotationTag{
+						Id:         "DDASSAY_0000099",
+						Name:       "obsolete assay",
+						Ontology:   registry.AssayOntology,
+						IsObsolete: true,
+					}, nil)
+			},
+			wantErr: "annotation tag obsolete assay is obsolete in ontology",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			req := require.New(t)
+
+			annoClient := new(clients.TaggedAnnotationServiceClient)
+			stockClient := mocks.MockedStockClient()
+			tc.setupMock(annoClient)
+
+			reg := &phenotypeClientRegistry{
+				MockRegistry: &mocks.MockRegistry{},
+				annoClient:   annoClient,
+				stockClient:  stockClient,
+			}
+			mrs := &MutationResolver{Registry: reg, Logger: mocks.TestLogger()}
+
+			strain, err := mrs.AddStrainPhenotype(
+				context.Background(),
+				"DBS123456",
+				tc.input,
+			)
+			req.Error(err)
+			req.Nil(strain)
+			req.Equal(codes.NotFound, status.Code(err))
+			req.ErrorContains(err, tc.wantErr)
+			annoClient.AssertNotCalled(t, "CreatePhenotype", mock.Anything, mock.Anything)
+			annoClient.AssertExpectations(t)
+		})
+	}
+}
+
+func TestAddStrainPhenotypeGetAnnotationTagError(t *testing.T) {
+	t.Parallel()
+
+	env := "missing env"
+	assay := "invalid assay"
+
+	cases := []struct {
+		name      string
+		input     models.AddStrainPhenotypeInput
+		setupMock func(annoClient *clients.TaggedAnnotationServiceClient)
+		wantCode  codes.Code
+		wantMsg   string
+	}{
+		{
+			name: "phenotype tag lookup error",
+			input: models.AddStrainPhenotypeInput{
+				CreatedBy:   "curator@dictybase.org",
+				Phenotype:   "unknown phenotype",
+				Publication: "17659086",
+			},
+			setupMock: func(annoClient *clients.TaggedAnnotationServiceClient) {
+				annoClient.EXPECT().
+					GetAnnotationTag(
+						mock.Anything,
+						&anno.TagRequest{
+							Name:     "unknown phenotype",
+							Ontology: registry.PhenoOntology,
+						},
+					).
+					Return(nil, status.Error(codes.NotFound, "phenotype tag not found"))
+			},
+			wantCode: codes.NotFound,
+			wantMsg:  "phenotype tag not found",
+		},
+		{
+			name: "environment tag lookup error",
+			input: models.AddStrainPhenotypeInput{
+				CreatedBy:   "curator@dictybase.org",
+				Phenotype:   "delayed culmination",
+				Environment: &env,
+				Publication: "17659086",
+			},
+			setupMock: func(annoClient *clients.TaggedAnnotationServiceClient) {
+				annoClient.EXPECT().
+					GetAnnotationTag(
+						mock.Anything,
+						&anno.TagRequest{
+							Name:     "delayed culmination",
+							Ontology: registry.PhenoOntology,
+						},
+					).
+					Return(&anno.AnnotationTag{
+						Id:         "DDPHENO_0001192",
+						Name:       "delayed culmination",
+						Ontology:   registry.PhenoOntology,
+						IsObsolete: false,
+					}, nil)
+				annoClient.EXPECT().
+					GetAnnotationTag(
+						mock.Anything,
+						&anno.TagRequest{
+							Name:     "missing env",
+							Ontology: registry.EnvOntology,
+						},
+					).
+					Return(nil, status.Error(codes.NotFound, "environment tag not found"))
+			},
+			wantCode: codes.NotFound,
+			wantMsg:  "environment tag not found",
+		},
+		{
+			name: "assay tag lookup error",
+			input: models.AddStrainPhenotypeInput{
+				CreatedBy:   "curator@dictybase.org",
+				Phenotype:   "delayed culmination",
+				Assay:       &assay,
+				Publication: "17659086",
+			},
+			setupMock: func(annoClient *clients.TaggedAnnotationServiceClient) {
+				annoClient.EXPECT().
+					GetAnnotationTag(
+						mock.Anything,
+						&anno.TagRequest{
+							Name:     "delayed culmination",
+							Ontology: registry.PhenoOntology,
+						},
+					).
+					Return(&anno.AnnotationTag{
+						Id:         "DDPHENO_0001192",
+						Name:       "delayed culmination",
+						Ontology:   registry.PhenoOntology,
+						IsObsolete: false,
+					}, nil)
+				annoClient.EXPECT().
+					GetAnnotationTag(
+						mock.Anything,
+						&anno.TagRequest{
+							Name:     "invalid assay",
+							Ontology: registry.AssayOntology,
+						},
+					).
+					Return(nil, status.Error(codes.InvalidArgument, "invalid assay tag"))
+			},
+			wantCode: codes.InvalidArgument,
+			wantMsg:  "invalid assay tag",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			req := require.New(t)
+
+			annoClient := new(clients.TaggedAnnotationServiceClient)
+			stockClient := mocks.MockedStockClient()
+			tc.setupMock(annoClient)
+
+			reg := &phenotypeClientRegistry{
+				MockRegistry: &mocks.MockRegistry{},
+				annoClient:   annoClient,
+				stockClient:  stockClient,
+			}
+			mrs := &MutationResolver{Registry: reg, Logger: mocks.TestLogger()}
+
+			ctx := graphql.WithResponseContext(
+				context.Background(),
+				graphql.DefaultErrorPresenter,
+				graphql.DefaultRecover,
+			)
+			strain, err := mrs.AddStrainPhenotype(
+				ctx,
+				"DBS123456",
+				tc.input,
+			)
+			req.Error(err)
+			req.Nil(strain)
+			req.Equal(tc.wantCode, status.Code(err))
+			req.ErrorContains(err, tc.wantMsg)
+			gqlErrs := graphql.GetErrors(ctx)
+			req.Len(gqlErrs, 1)
+			req.Equal(tc.wantMsg, gqlErrs[0].Message)
+			req.Equal(tc.wantCode.String(), gqlErrs[0].Extensions["code"])
+			annoClient.AssertNotCalled(t, "CreatePhenotype", mock.Anything, mock.Anything)
+			annoClient.AssertExpectations(t)
+		})
+	}
+}
+
 func TestAddStrainPhenotypeGetStrainError(t *testing.T) {
 	t.Parallel()
 	req := require.New(t)
@@ -282,8 +555,13 @@ func TestAddStrainPhenotypeGetStrainError(t *testing.T) {
 	}
 	mrs := &MutationResolver{Registry: reg, Logger: mocks.TestLogger()}
 
-	strain, err := mrs.AddStrainPhenotype(
+	ctx := graphql.WithResponseContext(
 		context.Background(),
+		graphql.DefaultErrorPresenter,
+		graphql.DefaultRecover,
+	)
+	strain, err := mrs.AddStrainPhenotype(
+		ctx,
 		"DBS9999999",
 		models.AddStrainPhenotypeInput{
 			CreatedBy:   "curator@dictybase.org",
@@ -293,7 +571,12 @@ func TestAddStrainPhenotypeGetStrainError(t *testing.T) {
 	)
 	req.Error(err)
 	req.Nil(strain)
-	req.ErrorContains(err, "error in fetching strain for phenotype creation")
+	req.Equal(codes.NotFound, status.Code(err))
+	req.ErrorContains(err, "strain not found")
+	gqlErrs := graphql.GetErrors(ctx)
+	req.Len(gqlErrs, 1)
+	req.Equal("strain not found", gqlErrs[0].Message)
+	req.Equal(codes.NotFound.String(), gqlErrs[0].Extensions["code"])
 	stockClient.AssertExpectations(t)
 }
 
@@ -321,7 +604,7 @@ func TestAddStrainPhenotypeCreatePhenotypeError(t *testing.T) {
 
 	annoClient.EXPECT().
 		CreatePhenotype(mock.Anything, mock.AnythingOfType("*annotation.NewPhenotype")).
-		Return(nil, errors.New("phenotype already exists"))
+		Return(nil, status.Error(codes.AlreadyExists, "phenotype already exists"))
 
 	reg := &phenotypeClientRegistry{
 		MockRegistry: &mocks.MockRegistry{},
@@ -330,8 +613,13 @@ func TestAddStrainPhenotypeCreatePhenotypeError(t *testing.T) {
 	}
 	mrs := &MutationResolver{Registry: reg, Logger: mocks.TestLogger()}
 
-	strain, err := mrs.AddStrainPhenotype(
+	ctx := graphql.WithResponseContext(
 		context.Background(),
+		graphql.DefaultErrorPresenter,
+		graphql.DefaultRecover,
+	)
+	strain, err := mrs.AddStrainPhenotype(
+		ctx,
 		"DBS123456",
 		models.AddStrainPhenotypeInput{
 			CreatedBy:   "curator@dictybase.org",
@@ -341,6 +629,11 @@ func TestAddStrainPhenotypeCreatePhenotypeError(t *testing.T) {
 	)
 	req.Error(err)
 	req.Nil(strain)
-	req.ErrorContains(err, "error in creating strain phenotype")
+	req.Equal(codes.AlreadyExists, status.Code(err))
+	req.ErrorContains(err, "phenotype already exists")
+	gqlErrs := graphql.GetErrors(ctx)
+	req.Len(gqlErrs, 1)
+	req.Equal("phenotype already exists", gqlErrs[0].Message)
+	req.Equal(codes.AlreadyExists.String(), gqlErrs[0].Extensions["code"])
 	annoClient.AssertExpectations(t)
 }

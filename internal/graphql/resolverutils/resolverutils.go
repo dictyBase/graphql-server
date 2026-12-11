@@ -29,8 +29,8 @@ func GetLimitFP(limit *int) int64 {
 	)
 }
 
-// Deref returns the pointed-to string, or empty when the pointer is nil.
-var Deref = F.Flow2(
+// StringOrEmpty returns the pointed-to string, or empty when the pointer is nil.
+var StringOrEmpty = F.Flow2(
 	O.FromNillable2[string],
 	O.GetOrElse(F.Constant("")),
 )
@@ -39,7 +39,7 @@ func GetCursor(c *int) int64 { return GetCursorFP(c) }
 
 func GetLimit(l *int) int64 { return GetLimitFP(l) }
 
-func GetFilter(f *string) string { return Deref(f) }
+func GetFilter(f *string) string { return StringOrEmpty(f) }
 
 func strainTypeQuery(filter *models.StrainListFilter) (string, error) {
 	switch filter.StrainType {
