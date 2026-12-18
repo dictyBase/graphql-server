@@ -106,6 +106,72 @@ func (_c *StockServiceClient_AutocompleteStock_Call) RunAndReturn(run func(ctx c
 	return _c
 }
 
+// CountStocks provides a mock function for the type StockServiceClient
+func (_mock *StockServiceClient) CountStocks(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*stock.StockCounts, error) {
+	var tmpRet mock.Arguments
+	if len(opts) > 0 {
+		tmpRet = _mock.Called(ctx, in, opts)
+	} else {
+		tmpRet = _mock.Called(ctx, in)
+	}
+	ret := tmpRet
+
+	if len(ret) == 0 {
+		panic("no return value specified for CountStocks")
+	}
+
+	var r0 *stock.StockCounts
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *emptypb.Empty, ...grpc.CallOption) (*stock.StockCounts, error)); ok {
+		return returnFunc(ctx, in, opts...)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *emptypb.Empty, ...grpc.CallOption) *stock.StockCounts); ok {
+		r0 = returnFunc(ctx, in, opts...)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*stock.StockCounts)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *emptypb.Empty, ...grpc.CallOption) error); ok {
+		r1 = returnFunc(ctx, in, opts...)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// StockServiceClient_CountStocks_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CountStocks'
+type StockServiceClient_CountStocks_Call struct {
+	*mock.Call
+}
+
+// CountStocks is a helper method to define mock.On call
+//   - ctx
+//   - in
+//   - opts
+func (_e *StockServiceClient_Expecter) CountStocks(ctx interface{}, in interface{}, opts ...interface{}) *StockServiceClient_CountStocks_Call {
+	return &StockServiceClient_CountStocks_Call{Call: _e.mock.On("CountStocks",
+		append([]interface{}{ctx, in}, opts...)...)}
+}
+
+func (_c *StockServiceClient_CountStocks_Call) Run(run func(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption)) *StockServiceClient_CountStocks_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		variadicArgs := args[2].([]grpc.CallOption)
+		run(args[0].(context.Context), args[1].(*emptypb.Empty), variadicArgs...)
+	})
+	return _c
+}
+
+func (_c *StockServiceClient_CountStocks_Call) Return(stockCounts *stock.StockCounts, err error) *StockServiceClient_CountStocks_Call {
+	_c.Call.Return(stockCounts, err)
+	return _c
+}
+
+func (_c *StockServiceClient_CountStocks_Call) RunAndReturn(run func(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*stock.StockCounts, error)) *StockServiceClient_CountStocks_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreatePlasmid provides a mock function for the type StockServiceClient
 func (_mock *StockServiceClient) CreatePlasmid(ctx context.Context, in *stock.NewPlasmid, opts ...grpc.CallOption) (*stock.Plasmid, error) {
 	var tmpRet mock.Arguments

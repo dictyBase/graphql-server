@@ -670,7 +670,17 @@ func (mrs *MutationResolver) AddStrainPhenotype(
 	strainID string,
 	input models.AddStrainPhenotypeInput,
 ) (*models.Strain, error) {
-	return &models.Strain{}, fmt.Errorf("AddStrainPhenotype is not yet implemented")
+	res := F.Pipe7(
+		addStrainPhenotypeState{},
+		addPhenoCtxLens.Set(ctx),
+		addPhenoAnnoClientLens.Set(mrs.GetAnnotationClient(registry.ANNOTATION)),
+		addPhenoStockClientLens.Set(mrs.GetStockClient(registry.STOCK)),
+		addPhenoLoggerLens.Set(mrs.Logger),
+		addPhenoStrainIDLens.Set(strainID),
+		addPhenoInputLens.Set(input),
+		runAddStrainPhenotype,
+	)
+	return res.F2, res.F1
 }
 
 func (qrs *QueryResolver) ListPhenotypeAssays(

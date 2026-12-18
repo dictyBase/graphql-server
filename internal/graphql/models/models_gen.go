@@ -24,6 +24,7 @@ type Stock interface {
 }
 
 type AddStrainPhenotypeInput struct {
+	CreatedBy   string  `json:"created_by"`
 	Phenotype   string  `json:"phenotype"`
 	Environment *string `json:"environment,omitempty"`
 	Assay       *string `json:"assay,omitempty"`
