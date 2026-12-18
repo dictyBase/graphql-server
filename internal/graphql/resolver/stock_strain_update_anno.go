@@ -25,7 +25,10 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
-const strainCharacteristicsListLimit = int64(100)
+const (
+	strainCharacteristicsListLimit = int64(100)
+	annotationResourceType         = "annotation"
+)
 
 // strainAnnoUpdateCtx carries the immutable request parameters through the
 // updateStrain annotation synchronization pipeline.
@@ -579,7 +582,7 @@ func createTaggedAnno(
 				ctx.gctx,
 				&anno.NewTaggedAnnotation{
 					Data: &anno.NewTaggedAnnotation_Data{
-						Type: "annotation",
+						Type: annotationResourceType,
 						Attributes: &anno.NewTaggedAnnotationAttributes{
 							Value:     value,
 							CreatedBy: ctx.input.UpdatedBy,
@@ -605,7 +608,7 @@ func updateTaggedAnno(
 				ctx.gctx,
 				&anno.TaggedAnnotationUpdate{
 					Data: &anno.TaggedAnnotationUpdate_Data{
-						Type: "annotation",
+						Type: annotationResourceType,
 						Id:   annoID,
 						Attributes: &anno.TaggedAnnotationUpdateAttributes{
 							Value:         value,
