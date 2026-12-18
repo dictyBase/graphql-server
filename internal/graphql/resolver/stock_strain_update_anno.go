@@ -12,6 +12,7 @@ import (
 	IOE "github.com/IBM/fp-go/v2/ioeither"
 	L "github.com/IBM/fp-go/v2/optics/lens"
 	O "github.com/IBM/fp-go/v2/option"
+	PR "github.com/IBM/fp-go/v2/pair"
 	P "github.com/IBM/fp-go/v2/predicate"
 	R "github.com/IBM/fp-go/v2/record"
 	S "github.com/IBM/fp-go/v2/string"
@@ -105,6 +106,30 @@ var (
 			return s
 		},
 	)
+	charDiffToDeleteLens = L.MakeLens(
+		func(s charDiffState) []string {
+			return s.toDelete
+		},
+		func(
+			s charDiffState,
+			v []string,
+		) charDiffState {
+			s.toDelete = v
+			return s
+		},
+	)
+	charDiffToCreateLens = L.MakeLens(
+		func(s charDiffState) []string {
+			return s.toCreate
+		},
+		func(
+			s charDiffState,
+			v []string,
+		) charDiffState {
+			s.toCreate = v
+			return s
+		},
+	)
 	inStockExistingLens = L.MakeLens(
 		func(s inStockTask) O.Option[*anno.TaggedAnnotation] {
 			return s.existing
@@ -146,19 +171,25 @@ var (
 
 	isInStockDesired = func(task inStockTask) bool { return task.desired }
 
-	recoverNotFoundAnno = P.Fold(
-		IOE.Left[O.Option[*anno.TaggedAnnotation]],
-		F.Constant1[error](
-			IOE.Of[error](O.None[*anno.TaggedAnnotation]()),
+	recoverNotFoundAnno = F.Pipe1(
+		isAnnoNotFound,
+		P.Fold(
+			IOE.Left[O.Option[*anno.TaggedAnnotation]],
+			F.Constant1[error](
+				IOE.Of[error](O.None[*anno.TaggedAnnotation]()),
+			),
 		),
-	)(isAnnoNotFound)
+	)
 
-	recoverNotFoundCharList = P.Fold(
-		IOE.Left[[]*anno.TaggedAnnotationCollection_Data],
-		F.Constant1[error](
-			IOE.Of[error]([]*anno.TaggedAnnotationCollection_Data{}),
+	recoverNotFoundCharList = F.Pipe1(
+		isAnnoNotFound,
+		P.Fold(
+			IOE.Left[[]*anno.TaggedAnnotationCollection_Data],
+			F.Constant1[error](
+				IOE.Of[error]([]*anno.TaggedAnnotationCollection_Data{}),
+			),
 		),
-	)(isAnnoNotFound)
+	)
 )
 
 // ── entrypoint ──────────────────────────────────────────────────────────────
@@ -184,15 +215,18 @@ func updateStrainAnnotations(
 	)
 }
 
-var runStrainAnnoUpdatePipeline = P.Fold(
-	IOE.Of[error, strainAnnoUpdateCtx],
-	F.Flow4(
+var runStrainAnnoUpdatePipeline = F.Pipe1(
+	hasUpdateStrainInput,
+	P.Fold(
 		IOE.Of[error, strainAnnoUpdateCtx],
-		IOE.ChainFirst(syncScalarAndGenotypeAnnos),
-		IOE.ChainFirst(syncCharacteristicsAnno),
-		IOE.ChainFirst(syncInStockAnno),
+		F.Flow4(
+			IOE.Of[error, strainAnnoUpdateCtx],
+			IOE.ChainFirst(syncScalarAndGenotypeAnnos),
+			IOE.ChainFirst(syncCharacteristicsAnno),
+			IOE.ChainFirst(syncInStockAnno),
+		),
 	),
-)(hasUpdateStrainInput)
+)
 
 // ── scalar & genotype annotations ───────────────────────────────────────────
 
@@ -230,9 +264,7 @@ var scalarAnnoSpecDefs = []scalarSpecDef{
 		extract: func(in *models.UpdateStrainInput) O.Option[string] {
 			return F.Pipe2(
 				in.Genotypes,
-				O.FromPredicate(func(gs []string) bool {
-					return gs != nil
-				}),
+				O.FromPredicate(A.IsNonNil[string]),
 				O.Map(S.Join(",")),
 			)
 		},
@@ -269,22 +301,24 @@ func syncScalarAndGenotypeAnnos(
 
 func runSingleAnnoTask(task singleAnnoTask) IOE.IOEither[error, struct{}] {
 	return F.Pipe2(
-		fetchExistingEntryAnno(
-			task.ctx,
-			task.ontology,
-			task.tag,
+		IOE.Of[error](task),
+		IOE.Bind(
+			singleAnnoExistingLens.Set,
+			func(t singleAnnoTask) IOE.IOEither[error, O.Option[*anno.TaggedAnnotation]] {
+				return fetchExistingEntryAnno(t.ctx, t.ontology, t.tag)
+			},
 		),
-		IOE.Map[error](func(existing O.Option[*anno.TaggedAnnotation]) singleAnnoTask {
-			return singleAnnoExistingLens.Set(existing)(task)
-		}),
 		IOE.Chain(applySingleAnnoTask),
 	)
 }
 
-var applySingleAnnoTask = P.Fold(
-	clearExistingAnno,
-	upsertSingleAnno,
-)(hasNonBlankTaskValue)
+var applySingleAnnoTask = F.Pipe1(
+	hasNonBlankTaskValue,
+	P.Fold(
+		clearExistingAnno,
+		upsertSingleAnno,
+	),
+)
 
 func clearExistingAnno(task singleAnnoTask) IOE.IOEither[error, struct{}] {
 	return F.Pipe1(
@@ -299,6 +333,21 @@ func clearExistingAnno(task singleAnnoTask) IOE.IOEither[error, struct{}] {
 }
 
 func upsertSingleAnno(task singleAnnoTask) IOE.IOEither[error, struct{}] {
+	hasSameValue := F.Pipe1(
+		S.Equals(task.value),
+		P.ContraMap(func(cur *anno.TaggedAnnotation) string {
+			return cur.Data.Attributes.Value
+		}),
+	)
+	updateIfChanged := F.Pipe1(
+		hasSameValue,
+		P.Fold(
+			func(cur *anno.TaggedAnnotation) IOE.IOEither[error, struct{}] {
+				return updateTaggedAnno(task.ctx, cur.Data.Id, task.value)
+			},
+			F.Constant1[*anno.TaggedAnnotation](IOE.Of[error](struct{}{})),
+		),
+	)
 	return F.Pipe1(
 		task.existing,
 		O.Fold(
@@ -310,18 +359,7 @@ func upsertSingleAnno(task singleAnnoTask) IOE.IOEither[error, struct{}] {
 					task.value,
 				)
 			},
-			func(existing *anno.TaggedAnnotation) IOE.IOEither[error, struct{}] {
-				return P.Fold(
-					func(cur *anno.TaggedAnnotation) IOE.IOEither[error, struct{}] {
-						return updateTaggedAnno(task.ctx, cur.Data.Id, task.value)
-					},
-					F.Constant1[*anno.TaggedAnnotation](
-						IOE.Of[error](struct{}{}),
-					),
-				)(func(cur *anno.TaggedAnnotation) bool {
-					return cur.Data.Attributes.Value == task.value
-				})(existing)
-			},
+			updateIfChanged,
 		),
 	)
 }
@@ -333,7 +371,7 @@ func syncCharacteristicsAnno(
 ) IOE.IOEither[error, struct{}] {
 	return F.Pipe2(
 		ctx.input.Characteristics,
-		O.FromPredicate(func(cs []string) bool { return cs != nil }),
+		O.FromPredicate(A.IsNonNil[string]),
 		O.Fold(
 			F.Constant(IOE.Of[error](struct{}{})),
 			func(desired []string) IOE.IOEither[error, struct{}] {
@@ -358,26 +396,27 @@ func runCharacteristicsDiff(
 	state charDiffState,
 ) IOE.IOEither[error, struct{}] {
 	return F.Pipe4(
-		fetchStrainCharacteristics(state.ctx),
-		IOE.Map[error](func(
-			existing []*anno.TaggedAnnotationCollection_Data,
-		) charDiffState {
-			return charDiffExistingLens.Set(existing)(state)
-		}),
+		IOE.Of[error](state),
+		IOE.Bind(
+			charDiffExistingLens.Set,
+			func(s charDiffState) IOE.IOEither[error, []*anno.TaggedAnnotationCollection_Data] {
+				return fetchStrainCharacteristics(s.ctx)
+			},
+		),
 		IOE.Map[error](computeCharacteristicDiff),
 		IOE.ChainFirst(deleteRemovedCharacteristics),
 		IOE.Chain(createAddedCharacteristics),
 	)
 }
 
-func toTagSet(tags []string) map[string]struct{} {
-	return A.Reduce(
-		func(acc map[string]struct{}, tag string) map[string]struct{} {
-			acc[tag] = struct{}{}
-			return acc
-		},
-		make(map[string]struct{}, len(tags)),
-	)(tags)
+func toTagSet(tags []string) R.Record[string, struct{}] {
+	return F.Pipe2(
+		tags,
+		A.Map(func(tag string) R.Entry[string, struct{}] {
+			return PR.MakePair(tag, struct{}{})
+		}),
+		R.FromEntries[string, struct{}],
+	)
 }
 
 func computeCharacteristicDiff(state charDiffState) charDiffState {
@@ -395,7 +434,7 @@ func computeCharacteristicDiff(state charDiffState) charDiffState {
 		}),
 		toTagSet,
 	)
-	state.toDelete = F.Pipe1(
+	toDelete := F.Pipe1(
 		state.existing,
 		A.FilterMap(func(
 			item *anno.TaggedAnnotationCollection_Data,
@@ -410,13 +449,17 @@ func computeCharacteristicDiff(state charDiffState) charDiffState {
 			)
 		}),
 	)
-	state.toCreate = F.Pipe1(
+	toCreate := F.Pipe1(
 		state.desired,
 		A.Filter(func(tag string) bool {
-			return O.IsNone(R.Lookup[struct{}](tag)(keptTags))
+			return !R.Has(tag, keptTags)
 		}),
 	)
-	return state
+	return F.Pipe2(
+		state,
+		charDiffToDeleteLens.Set(toDelete),
+		charDiffToCreateLens.Set(toCreate),
+	)
 }
 
 func deleteRemovedCharacteristics(
@@ -468,24 +511,28 @@ func syncInStockAnno(
 
 func runInStockTask(task inStockTask) IOE.IOEither[error, struct{}] {
 	return F.Pipe2(
-		fetchExistingEntryAnno(
-			task.ctx,
-			registry.StrainInvOnto,
-			registry.StrainInvTag,
+		IOE.Of[error](task),
+		IOE.Bind(
+			inStockExistingLens.Set,
+			func(t inStockTask) IOE.IOEither[error, O.Option[*anno.TaggedAnnotation]] {
+				return fetchExistingEntryAnno(
+					t.ctx,
+					registry.StrainInvOnto,
+					registry.StrainInvTag,
+				)
+			},
 		),
-		IOE.Map[error](func(
-			existing O.Option[*anno.TaggedAnnotation],
-		) inStockTask {
-			return inStockExistingLens.Set(existing)(task)
-		}),
 		IOE.Chain(applyInStockTask),
 	)
 }
 
-var applyInStockTask = P.Fold(
-	removeInStockAnno,
-	ensureInStockAnno,
-)(isInStockDesired)
+var applyInStockTask = F.Pipe1(
+	isInStockDesired,
+	P.Fold(
+		removeInStockAnno,
+		ensureInStockAnno,
+	),
+)
 
 func ensureInStockAnno(task inStockTask) IOE.IOEither[error, struct{}] {
 	return F.Pipe1(
