@@ -50,9 +50,9 @@ type singleAnnoTask struct {
 	existing O.Option[*anno.TaggedAnnotation]
 }
 
-// charDiffState carries the existing and desired strain characteristics
-// through the diff-and-sync pipeline.
-type charDiffState struct {
+// characteristicsDiffState carries the existing and desired strain
+// characteristics through the diff-and-sync pipeline.
+type characteristicsDiffState struct {
 	ctx      strainAnnoUpdateCtx
 	desired  []string
 	existing []*anno.TaggedAnnotationCollection_Data
@@ -94,38 +94,38 @@ var (
 			return s
 		},
 	)
-	charDiffExistingLens = L.MakeLens(
-		func(s charDiffState) []*anno.TaggedAnnotationCollection_Data {
+	characteristicsDiffExistingLens = L.MakeLens(
+		func(s characteristicsDiffState) []*anno.TaggedAnnotationCollection_Data {
 			return s.existing
 		},
 		func(
-			s charDiffState,
+			s characteristicsDiffState,
 			v []*anno.TaggedAnnotationCollection_Data,
-		) charDiffState {
+		) characteristicsDiffState {
 			s.existing = v
 			return s
 		},
 	)
-	charDiffToDeleteLens = L.MakeLens(
-		func(s charDiffState) []string {
+	characteristicsDiffToDeleteLens = L.MakeLens(
+		func(s characteristicsDiffState) []string {
 			return s.toDelete
 		},
 		func(
-			s charDiffState,
+			s characteristicsDiffState,
 			v []string,
-		) charDiffState {
+		) characteristicsDiffState {
 			s.toDelete = v
 			return s
 		},
 	)
-	charDiffToCreateLens = L.MakeLens(
-		func(s charDiffState) []string {
+	characteristicsDiffToCreateLens = L.MakeLens(
+		func(s characteristicsDiffState) []string {
 			return s.toCreate
 		},
 		func(
-			s charDiffState,
+			s characteristicsDiffState,
 			v []string,
-		) charDiffState {
+		) characteristicsDiffState {
 			s.toCreate = v
 			return s
 		},
@@ -181,7 +181,7 @@ var (
 		),
 	)
 
-	recoverNotFoundCharList = F.Pipe1(
+	recoverNotFoundCharacteristicsList = F.Pipe1(
 		isAnnoNotFound,
 		P.Fold(
 			IOE.Left[[]*anno.TaggedAnnotationCollection_Data],
@@ -375,7 +375,7 @@ func syncCharacteristicsAnno(
 		O.Fold(
 			F.Constant(IOE.Of[error](struct{}{})),
 			func(desired []string) IOE.IOEither[error, struct{}] {
-				return runCharacteristicsDiff(charDiffState{
+				return runCharacteristicsDiff(characteristicsDiffState{
 					ctx:     ctx,
 					desired: normalizeUniqueTags(desired),
 				})
@@ -393,13 +393,13 @@ func normalizeUniqueTags(tags []string) []string {
 }
 
 func runCharacteristicsDiff(
-	state charDiffState,
+	state characteristicsDiffState,
 ) IOE.IOEither[error, struct{}] {
 	return F.Pipe4(
 		IOE.Of[error](state),
 		IOE.Bind(
-			charDiffExistingLens.Set,
-			func(s charDiffState) IOE.IOEither[error, []*anno.TaggedAnnotationCollection_Data] {
+			characteristicsDiffExistingLens.Set,
+			func(s characteristicsDiffState) IOE.IOEither[error, []*anno.TaggedAnnotationCollection_Data] {
 				return fetchStrainCharacteristics(s.ctx)
 			},
 		),
@@ -419,7 +419,9 @@ func toTagSet(tags []string) R.Record[string, struct{}] {
 	)
 }
 
-func computeCharacteristicDiff(state charDiffState) charDiffState {
+func computeCharacteristicDiff(
+	state characteristicsDiffState,
+) characteristicsDiffState {
 	desiredSet := toTagSet(state.desired)
 	keptTags := F.Pipe2(
 		state.existing,
@@ -457,13 +459,13 @@ func computeCharacteristicDiff(state charDiffState) charDiffState {
 	)
 	return F.Pipe2(
 		state,
-		charDiffToDeleteLens.Set(toDelete),
-		charDiffToCreateLens.Set(toCreate),
+		characteristicsDiffToDeleteLens.Set(toDelete),
+		characteristicsDiffToCreateLens.Set(toCreate),
 	)
 }
 
 func deleteRemovedCharacteristics(
-	state charDiffState,
+	state characteristicsDiffState,
 ) IOE.IOEither[error, []struct{}] {
 	return F.Pipe1(
 		state.toDelete,
@@ -474,7 +476,7 @@ func deleteRemovedCharacteristics(
 }
 
 func createAddedCharacteristics(
-	state charDiffState,
+	state characteristicsDiffState,
 ) IOE.IOEither[error, struct{}] {
 	return F.Pipe2(
 		state.toCreate,
@@ -615,7 +617,7 @@ func fetchStrainCharacteristics(
 				),
 			)
 		}),
-		IOE.OrElse(recoverNotFoundCharList),
+		IOE.OrElse(recoverNotFoundCharacteristicsList),
 	)
 }
 
