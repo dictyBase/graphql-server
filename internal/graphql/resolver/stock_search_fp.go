@@ -480,7 +480,7 @@ func buildAnnotationSearchParameters(
 ) *anno.AnnotationSearchParameters {
 	return &anno.AnnotationSearchParameters{
 		Data: &anno.AnnotationSearchParameters_Data{
-			Type: "annotation",
+			Type: annotationResourceType,
 			Attributes: &anno.AnnotationSearchAttributes{
 				Query: s.query,
 				Limit: resolveAnnotationSearchLimit(s.limit),

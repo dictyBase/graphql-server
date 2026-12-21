@@ -174,6 +174,16 @@ func (mrs *MutationResolver) UpdateStrain(
 		return nil, err
 	}
 	strainID := n.Data.Id
+	if err := updateStrainAnnotations(
+		ctx,
+		mrs.GetAnnotationClient(registry.ANNOTATION),
+		strainID,
+		input,
+	); err != nil {
+		errorutils.AddGQLError(ctx, err)
+		mrs.Logger.Error(err)
+		return nil, err
+	}
 	mrs.Logger.Debugf("successfully updated strain with ID %s", strainID)
 	return stock.ConvertToStrainModel(strainID, n.Data.Attributes), nil
 }

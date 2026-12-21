@@ -409,7 +409,7 @@ func buildAnnotationSuggestionParameters(
 ) *anno.AnnotationAutocompleteParameters {
 	return &anno.AnnotationAutocompleteParameters{
 		Data: &anno.AnnotationAutocompleteParameters_Data{
-			Type: "annotation",
+			Type: annotationResourceType,
 			Attributes: &anno.AnnotationAutocompleteAttributes{
 				Query: s.query,
 				Limit: resolveSuggestionLimit(s.limit),
